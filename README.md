@@ -22,6 +22,7 @@ git add -A && git commit -m "Cola: …" && git push
 ```
 
 - `--tipo carrusel` es el tipo por defecto. Los otros son `imagen`, `reel` e `historia`.
+- En un reel, `--portada-seg 2` elige el fotograma del segundo 2 como portada.
 - La hora va en hora de Colombia.
 - Para cambiar la fecha o el caption, se edita `post.json` y se hace push. Para cancelar un post, se borra su carpeta y se hace push.
 

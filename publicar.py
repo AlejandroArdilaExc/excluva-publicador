@@ -193,8 +193,9 @@ def publicar_post(carpeta, post, token):
         principal = contenedor_imagen(uid, token, url_publica(carpeta, archivos[0]), {"caption": caption, **marca_ia})
         esperar(principal, token, 2)
     elif tipo == "reel":
+        portada = {"thumb_offset": str(int(post["portada_ms"]))} if post.get("portada_ms") is not None else {}
         principal = contenedor_video(uid, token, carpeta / archivos[0], {
-            "media_type": "REELS", "caption": caption, "share_to_feed": "true", **marca_ia,
+            "media_type": "REELS", "caption": caption, "share_to_feed": "true", **portada, **marca_ia,
         })
         esperar(principal, token, 15)
     else:  # historia
