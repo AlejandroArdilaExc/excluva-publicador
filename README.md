@@ -35,33 +35,39 @@ git add -A && git commit -m "Cola: …" && git push
 
 ## Configuración (una sola vez)
 
-Se usa un **usuario del sistema** del portafolio comercial de Meta. Su token no vence y sirve para las dos cuentas.
+Cada marca vive en **su propio portafolio comercial** de Meta, con su app y su **usuario del sistema**. El token de un usuario del sistema no vence. Todo esto se hace dos veces, una por portafolio:
 
-### 1. Las dos cuentas de Instagram
-- Las dos tienen que ser **Business** (para poder publicar historias): en Instagram, Configuración → Tipo de cuenta y herramientas.
-- Las dos tienen que estar en el portafolio comercial: business.facebook.com → **Configuración** → **Cuentas** → **Cuentas de Instagram** → **Agregar**.
+| Cuenta | Secreto del token | Secreto del portafolio |
+|---|---|---|
+| @alejandroardilaar | `IG_TOKEN_ALEJANDROARDILAAR` | `META_NEGOCIO_ID_ALEJANDROARDILAAR` |
+| @excluvaformat | `IG_TOKEN_EXCLUVAFORMAT` | `META_NEGOCIO_ID_EXCLUVAFORMAT` |
 
-### 2. La app de Meta
-Ya está creada: **Publicador Excluva**, con el caso de uso "Administrar mensajes y contenido en Instagram". Se queda en modo desarrollo; no hay que publicarla ni mandarla a revisión.
+### 1. La cuenta de Instagram
+- Tiene que ser **Business** (para poder publicar historias): en Instagram, Configuración → Tipo de cuenta y herramientas.
+- Tiene que estar en su portafolio: business.facebook.com → **Configuración** → **Cuentas** → **Cuentas de Instagram** → **Agregar**.
+
+### 2. La app de Meta del portafolio
+En developers.facebook.com → **Crear app** → caso de uso **Administrar mensajes y contenido en Instagram** → portafolio de esa marca. Se queda en modo desarrollo; no hay que publicarla ni mandarla a revisión.
 
 ### 3. El usuario del sistema
-En business.facebook.com → **Configuración**:
+En business.facebook.com → **Configuración** (del portafolio de esa marca):
 1. **Usuarios** → **Usuarios del sistema** → **Agregar**. Nombre: `publicador`. Rol: **Administrador**.
 2. Con el usuario elegido → **Asignar activos**:
-   - **Apps** → Publicador Excluva → control total.
-   - **Cuentas de Instagram** → las dos → control total.
-3. **Generar token** → app Publicador Excluva → caducidad **Nunca** → permisos `instagram_basic`, `instagram_content_publish`, `business_management`, `pages_show_list` y `pages_read_engagement` → **Generar**. Copia el token.
+   - **Apps** → la app de ese portafolio → control total.
+   - **Cuentas de Instagram** → la cuenta de la marca → control total.
+3. **Generar token** → la app → caducidad **Nunca** → permisos `instagram_basic`, `instagram_content_publish`, `business_management`, `pages_show_list` y `pages_read_engagement` → **Generar**. Copia el token.
 
 ### 4. El token en GitHub
-En la Terminal (pega el token cuando lo pida; no se ve mientras lo pegas):
+En la Terminal, con el secreto de esa cuenta (pega el token cuando lo pida; no se ve mientras lo pegas):
 
 ```bash
-gh secret set IG_TOKEN_SISTEMA -R AlejandroArdilaExc/excluva-publicador
+gh secret set IG_TOKEN_ALEJANDROARDILAAR -R AlejandroArdilaExc/excluva-publicador
+gh secret set IG_TOKEN_EXCLUVAFORMAT -R AlejandroArdilaExc/excluva-publicador
 ```
 
-El token no se pega en ningún chat. El secreto `META_NEGOCIO_ID` (el número del portafolio) ya está puesto.
+El token no se pega en ningún chat. El número de cada portafolio (`META_NEGOCIO_ID_…`) no es secreto: sale en la URL como `business_id=` y lo puede poner Claude.
 
 ### 5. Probar
-En el repo → **Actions** → **Publicar en Instagram** → **Run workflow** → modo `cuentas`. Debe mostrar las dos cuentas y su cupo de publicaciones. Cada lunes se corre solo: si el token deja de ver alguna cuenta, llega un correo.
+En el repo → **Actions** → **Publicar en Instagram** → **Run workflow** → modo `cuentas`. Debe mostrar las dos cuentas y su cupo de publicaciones. Cada lunes se corre solo: si un token deja de ver su cuenta, llega un correo.
 
-Si el token no encuentra una cuenta, se puede fijar su ID con un secreto `IG_ID_ALEJANDROARDILAAR` o `IG_ID_EXCLUVAFORMAT`.
+Si un token no encuentra su cuenta, se puede fijar el ID con un secreto `IG_ID_ALEJANDROARDILAAR` o `IG_ID_EXCLUVAFORMAT`.
