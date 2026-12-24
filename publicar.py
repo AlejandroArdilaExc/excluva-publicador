@@ -3,11 +3,13 @@
 
 Lo corre GitHub Actions cada 15 minutos. Solo usa la librería estándar.
 
+Usa un token de usuario del sistema del portafolio comercial de Meta (no vence) con
+acceso a las dos cuentas de Instagram. Va en el secreto IG_TOKEN_SISTEMA.
+
 Modos:
-  python3 publicar.py              publica lo vencido (necesita los tokens)
-  python3 publicar.py --revisar    revisa la cola sin publicar ni usar tokens
-  python3 publicar.py --cuentas    prueba los tokens: usuario y cupo de publicaciones
-  python3 publicar.py --renovar    renueva los tokens (duran 60 días) y avisa si cambiaron
+  python3 publicar.py              publica lo vencido
+  python3 publicar.py --revisar    revisa la cola sin publicar ni usar el token
+  python3 publicar.py --cuentas    prueba el token: encuentra las dos cuentas y su cupo
 """
 import datetime
 import json
@@ -21,17 +23,15 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-API = "https://graph.instagram.com/v23.0"
+API = "https://graph.facebook.com/v23.0"
 RAIZ = pathlib.Path(__file__).resolve().parent
 COLA = RAIZ / "cola"
 PUBLICADOS = RAIZ / "publicados"
 ATRASADOS = RAIZ / "atrasados"
 
-# cuenta de Instagram -> nombre del secreto de GitHub con su token
-CUENTAS = {
-    "alejandroardilaar": "IG_TOKEN_ALEJANDROARDILAAR",
-    "excluvaformat": "IG_TOKEN_EXCLUVAFORMAT",
-}
+# cuentas de Instagram en las que se publica
+CUENTAS = ("alejandroardilaar", "excluvaformat")
+SECRETO_TOKEN = "IG_TOKEN_SISTEMA"
 TIPOS = {"carrusel", "imagen", "reel", "historia"}
 IMAGEN = {".jpg", ".jpeg"}
 VIDEO = {".mp4", ".mov"}
@@ -164,7 +164,7 @@ def contenedor_video(uid, token, archivo, extra):
 
 
 def publicar_post(carpeta, post, token):
-    uid = llamar("GET", "me", token, {"fields": "user_id,username"})["user_id"]
+    uid = ids_de_cuentas(token)[post["cuenta"]]
     tipo, archivos = post["tipo"], post["archivos"]
     caption = post.get("caption", "")
     marca_ia = {"is_ai_generated": "true"} if post.get("ia") else {}
@@ -242,11 +242,56 @@ def guardar_en_git(mensaje):
         subprocess.run(c, cwd=RAIZ, check=True)
 
 
-def token_de(cuenta):
-    token = os.environ.get(CUENTAS[cuenta], "").strip()
-    if not token:
-        raise ErrorPublicador(f"falta el secreto {CUENTAS[cuenta]} en GitHub")
-    return token
+def token():
+    valor = os.environ.get(SECRETO_TOKEN, "").strip()
+    if not valor:
+        raise ErrorPublicador(f"falta el secreto {SECRETO_TOKEN} en GitHub")
+    return valor
+
+
+_IDS = {}
+
+
+def ids_de_cuentas(tok, detalle=None):
+    """Encuentra el ID de Instagram de cada cuenta a partir del token del usuario del sistema."""
+    if _IDS:
+        return _IDS
+    encontradas = {}
+
+    def anotar(ig, via):
+        if ig and ig.get("username") and ig.get("id"):
+            encontradas.setdefault(ig["username"].lower(), ig["id"])
+            if detalle is not None:
+                detalle.append(f"@{ig['username']} (id {ig['id']}) vía {via}")
+
+    intentos = [("me/accounts", {"fields": "instagram_business_account{id,username}", "limit": "100"})]
+    negocio = os.environ.get("META_NEGOCIO_ID", "").strip()
+    if negocio:
+        intentos += [
+            (f"{negocio}/instagram_business_accounts", {"fields": "id,username", "limit": "100"}),
+            (f"{negocio}/owned_instagram_accounts", {"fields": "id,username", "limit": "100"}),
+            (f"{negocio}/client_instagram_accounts", {"fields": "id,username", "limit": "100"}),
+        ]
+    for ruta, datos in intentos:
+        try:
+            r = llamar("GET", ruta, tok, datos)
+        except ErrorPublicador as e:
+            if detalle is not None:
+                detalle.append(f"{ruta.split('/')[-1]}: no respondió ({str(e)[:160]})")
+            continue
+        for fila in r.get("data", []):
+            anotar(fila.get("instagram_business_account") or fila, ruta.split("/")[-1])
+
+    for cuenta in CUENTAS:
+        fijo = os.environ.get(f"IG_ID_{cuenta.upper()}", "").strip()
+        if fijo:
+            encontradas[cuenta] = fijo
+    faltan = [c for c in CUENTAS if c not in encontradas]
+    if faltan:
+        raise ErrorPublicador("el token no ve estas cuentas: " + ", ".join("@" + c for c in faltan) +
+                              ". Revisa que estén asignadas al usuario del sistema en el portafolio comercial.")
+    _IDS.update({c: encontradas[c] for c in CUENTAS})
+    return _IDS
 
 
 def publicar_vencidos():
@@ -267,11 +312,11 @@ def publicar_vencidos():
             errores.append(f"{carpeta.name}: llevaba más de 12 horas atrasado y no lo publiqué. Lo pasé a "
                            "atrasados/. Para sacarlo, devuélvelo a cola/ con otra fecha.")
             continue
-        if not os.environ.get(CUENTAS[post["cuenta"]], "").strip():
-            print(f"AVISO {carpeta.name}: falta el secreto {CUENTAS[post['cuenta']]}; no se publica todavía.")
+        if not os.environ.get(SECRETO_TOKEN, "").strip():
+            print(f"AVISO {carpeta.name}: falta el secreto {SECRETO_TOKEN}; no se publica todavía.")
             continue
         try:
-            media_id, enlace = publicar_post(carpeta, post, token_de(post["cuenta"]))
+            media_id, enlace = publicar_post(carpeta, post, token())
         except ErrorPublicador as e:
             errores.append(f"{carpeta.name}: {e}")
             continue
@@ -300,35 +345,23 @@ def revisar():
 
 
 def cuentas():
-    errores = []
-    for cuenta in CUENTAS:
+    errores, detalle = [], []
+    try:
+        tok = token()
+        ids = ids_de_cuentas(tok, detalle)
+    except ErrorPublicador as e:
+        for d in detalle:
+            print(f"    {d}")
+        return [str(e)]
+    for d in detalle:
+        print(f"    {d}")
+    for cuenta, uid in ids.items():
         try:
-            token = token_de(cuenta)
-            yo = llamar("GET", "me", token, {"fields": "user_id,username,account_type"})
-            cupo = llamar("GET", f"{yo['user_id']}/content_publishing_limit", token, {"fields": "quota_usage,config"})
+            yo = llamar("GET", uid, tok, {"fields": "username"})
+            cupo = llamar("GET", f"{uid}/content_publishing_limit", tok, {"fields": "quota_usage,config"})
             datos = (cupo.get("data") or [{}])[0]
             total = datos.get("config", {}).get("quota_total", "?")
-            print(f"OK  @{yo.get('username')} ({yo.get('account_type')}) · publicaciones en las últimas 24 h: "
-                  f"{datos.get('quota_usage', '?')} de {total}")
-            if yo.get("username") != cuenta:
-                errores.append(f"el token de {CUENTAS[cuenta]} es de @{yo.get('username')}, no de @{cuenta}")
-        except ErrorPublicador as e:
-            errores.append(f"@{cuenta}: {e}")
-    return errores
-
-
-def renovar():
-    errores = []
-    for cuenta in CUENTAS:
-        try:
-            token = token_de(cuenta)
-            r = llamar("GET", "https://graph.instagram.com/refresh_access_token", token, {"grant_type": "ig_refresh_token"})
-            dias = int(r.get("expires_in", 0)) // 86400
-            if r.get("access_token") and r["access_token"] != token:
-                errores.append(f"@{cuenta}: Meta entregó un token nuevo. Hay que pegarlo en el secreto "
-                               f"{CUENTAS[cuenta]} (ver README, 'Renovar el token').")
-            else:
-                print(f"OK  @{cuenta}: token renovado, vence en {dias} días")
+            print(f"OK  @{yo.get('username')} · publicaciones en las últimas 24 h: {datos.get('quota_usage', '?')} de {total}")
         except ErrorPublicador as e:
             errores.append(f"@{cuenta}: {e}")
     return errores
@@ -336,7 +369,7 @@ def renovar():
 
 def main():
     modo = sys.argv[1] if len(sys.argv) > 1 else ""
-    acciones = {"--revisar": revisar, "--cuentas": cuentas, "--renovar": renovar, "": publicar_vencidos}
+    acciones = {"--revisar": revisar, "--cuentas": cuentas, "": publicar_vencidos}
     if modo not in acciones:
         print(__doc__)
         sys.exit(2)

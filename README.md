@@ -35,31 +35,33 @@ git add -A && git commit -m "Cola: …" && git push
 
 ## Configuración (una sola vez)
 
+Se usa un **usuario del sistema** del portafolio comercial de Meta. Su token no vence y sirve para las dos cuentas.
+
 ### 1. Las dos cuentas de Instagram
-Las dos tienen que ser profesionales. Para poder publicar historias, **Business**: en Instagram, Configuración → Tipo de cuenta y herramientas.
+- Las dos tienen que ser **Business** (para poder publicar historias): en Instagram, Configuración → Tipo de cuenta y herramientas.
+- Las dos tienen que estar en el portafolio comercial: business.facebook.com → **Configuración** → **Cuentas** → **Cuentas de Instagram** → **Agregar**.
 
-### 2. La app de Meta (gratis, solo para uso propio)
-1. Entra a developers.facebook.com con tu cuenta de Facebook → **Mis apps** → **Crear app**.
-2. Caso de uso: **Administrar mensajes y contenido en Instagram**. Tipo: **Negocios**. Nombre: `Publicador Excluva`.
-3. En la app: **Instagram** → **Configuración de la API con inicio de sesión de Instagram** → **Generar tokens de acceso** → **Agregar cuenta**.
-4. Entra con @alejandroardilaar, acepta los permisos (incluido el de publicar contenido) y dale **Generar token**. Cópialo.
-5. Repite con @excluvaformat. Si lo pide, primero agrega esa cuenta como **Evaluador de Instagram** en Roles de la app y acepta la invitación en Instagram: Configuración → Apps y sitios web → Invitaciones de evaluador.
+### 2. La app de Meta
+Ya está creada: **Publicador Excluva**, con el caso de uso "Administrar mensajes y contenido en Instagram". Se queda en modo desarrollo; no hay que publicarla ni mandarla a revisión.
 
-La app se queda en modo desarrollo. No hay que mandarla a revisión porque solo publica en tus propias cuentas.
+### 3. El usuario del sistema
+En business.facebook.com → **Configuración**:
+1. **Usuarios** → **Usuarios del sistema** → **Agregar**. Nombre: `publicador`. Rol: **Administrador**.
+2. Con el usuario elegido → **Asignar activos**:
+   - **Apps** → Publicador Excluva → control total.
+   - **Cuentas de Instagram** → las dos → control total.
+3. **Generar token** → app Publicador Excluva → caducidad **Nunca** → permisos `instagram_basic`, `instagram_content_publish`, `business_management`, `pages_show_list` y `pages_read_engagement` → **Generar**. Copia el token.
 
-### 3. Los tokens en GitHub
-En la Terminal, uno por cuenta. Pega el token cuando lo pida (no se ve mientras lo pegas):
+### 4. El token en GitHub
+En la Terminal (pega el token cuando lo pida; no se ve mientras lo pegas):
 
 ```bash
-gh secret set IG_TOKEN_ALEJANDROARDILAAR -R AlejandroArdilaExc/excluva-publicador
-gh secret set IG_TOKEN_EXCLUVAFORMAT -R AlejandroArdilaExc/excluva-publicador
+gh secret set IG_TOKEN_SISTEMA -R AlejandroArdilaExc/excluva-publicador
 ```
 
-Los tokens no se pegan en ningún chat.
+El token no se pega en ningún chat. El secreto `META_NEGOCIO_ID` (el número del portafolio) ya está puesto.
 
-### 4. Probar
-En GitHub, entra al repo → **Actions** → **Publicar en Instagram** → **Run workflow** → modo `cuentas`. Debe mostrar las dos cuentas y su cupo de publicaciones.
+### 5. Probar
+En el repo → **Actions** → **Publicar en Instagram** → **Run workflow** → modo `cuentas`. Debe mostrar las dos cuentas y su cupo de publicaciones. Cada lunes se corre solo: si el token deja de ver alguna cuenta, llega un correo.
 
-## Renovar el token
-
-Los tokens duran 60 días. Cada lunes el publicador los renueva solo. Si Meta entrega uno nuevo, llega un correo de error: se genera otra vez el token en la app de Meta (paso 2.3) y se vuelve a pegar con `gh secret set` (paso 3).
+Si el token no encuentra una cuenta, se puede fijar su ID con un secreto `IG_ID_ALEJANDROARDILAAR` o `IG_ID_EXCLUVAFORMAT`.
