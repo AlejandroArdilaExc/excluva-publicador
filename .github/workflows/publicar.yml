@@ -1,0 +1,47 @@
+name: Publicar en Instagram
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"   # cada 15 minutos: publica lo que ya llegó a su hora
+    - cron: "0 14 * * 1"     # lunes 9:00 a. m. Colombia: renueva los tokens
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "Qué hacer"
+        type: choice
+        default: publicar
+        options: [publicar, revisar, cuentas, renovar]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publicador
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Elegir modo
+        id: modo
+        run: |
+          if [ "${{ github.event.schedule }}" = "0 14 * * 1" ]; then
+            echo "arg=--renovar" >> "$GITHUB_OUTPUT"
+          else
+            case "${{ inputs.modo }}" in
+              revisar) echo "arg=--revisar" >> "$GITHUB_OUTPUT" ;;
+              cuentas) echo "arg=--cuentas" >> "$GITHUB_OUTPUT" ;;
+              renovar) echo "arg=--renovar" >> "$GITHUB_OUTPUT" ;;
+              *)       echo "arg=" >> "$GITHUB_OUTPUT" ;;
+            esac
+          fi
+
+      - name: Correr el publicador
+        env:
+          IG_TOKEN_ALEJANDROARDILAAR: ${{ secrets.IG_TOKEN_ALEJANDROARDILAAR }}
+          IG_TOKEN_EXCLUVAFORMAT: ${{ secrets.IG_TOKEN_EXCLUVAFORMAT }}
+        run: python3 publicar.py ${{ steps.modo.outputs.arg }}
