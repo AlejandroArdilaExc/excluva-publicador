@@ -490,9 +490,9 @@ def _n(v):
     return f"{v:,.0f}".replace(",", ".") if isinstance(v, (int, float)) else "—"
 
 
-def _prom(valores):
+def _mediana(valores):
     valores = [v for v in valores if isinstance(v, (int, float))]
-    return sum(valores) / len(valores) if valores else None
+    return statistics.median(valores) if valores else None
 
 
 def _celda(texto):
@@ -507,12 +507,12 @@ def tabla_por_grupo(posts, clave, titulo):
     if not grupos:
         return []
     filas = [f"### {titulo}", "",
-             f"| {titulo.split()[-1].capitalize()} | Posts | Alcance prom. | Guardados prom. | Compartidos prom. | Comentarios prom. |",
+             f"| {titulo.split()[-1].capitalize()} | Posts | Alcance típico | Guardados típicos | Compartidos típicos | Comentarios típicos |",
              "|---|---|---|---|---|---|"]
-    orden = sorted(grupos.items(), key=lambda kv: -(_prom([p["numeros"].get("reach") for p in kv[1]]) or 0))
+    orden = sorted(grupos.items(), key=lambda kv: -(_mediana([p["numeros"].get("reach") for p in kv[1]]) or 0))
     for nombre, grupo in orden:
-        prom = lambda k: _n(_prom([p["numeros"].get(k) for p in grupo]))
-        filas.append(f"| {_celda(nombre)} | {len(grupo)} | {prom('reach')} | {prom('saved')} | {prom('shares')} | {prom('comments')} |")
+        med = lambda k: _n(_mediana([p["numeros"].get(k) for p in grupo]))
+        filas.append(f"| {_celda(nombre)} | {len(grupo)} | {med('reach')} | {med('saved')} | {med('shares')} | {med('comments')} |")
     return filas + [""]
 
 
@@ -526,6 +526,7 @@ def resumen_md(resultados, generado):
         f"- **vs mediana** compara el alcance del post con la mediana de la misma cuenta (el alcance típico; un viral no la mueve). {str(SE_SALIO).replace('.', ',')}× "
         f"o más = se salió; {str(FLOJO).replace('.', ',')}× o menos = flojo.",
         f"- Los posts de menos de {DIAS_MINIMOS} días salen en la lista pero no cuentan para la mediana ni para las señales.",
+        "- En las tablas por formato y por ángulo, \"típico\" es la mediana: lo normal de ese grupo, sin que un viral lo infle.",
         "- **Ángulo** solo aparece en los posts que salieron por el publicador con `--angulo`.",
         "",
     ]
