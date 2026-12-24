@@ -47,6 +47,7 @@ def main():
     p.add_argument("--nombre")
     p.add_argument("--ia", action="store_true", help="pide la etiqueta 'Info de IA' de Instagram")
     p.add_argument("--portada-seg", type=float, help="reel: segundo del video que va de portada")
+    p.add_argument("--angulo", help='ángulo del banco, ej. "08 Q5": sirve para agrupar las métricas')
     a = p.parse_args()
 
     origen = a.carpeta.expanduser().resolve()
@@ -99,6 +100,8 @@ def main():
     }
     if a.ia:
         post["ia"] = True
+    if a.angulo:
+        post["angulo"] = a.angulo.strip()
     if a.portada_seg is not None:
         post["portada_ms"] = int(a.portada_seg * 1000)
     (destino / "post.json").write_text(json.dumps(post, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

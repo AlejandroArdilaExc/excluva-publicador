@@ -4,13 +4,14 @@ on:
   schedule:
     - cron: "*/15 * * * *"   # cada 15 minutos: publica lo que ya llegó a su hora
     - cron: "0 14 * * 1"     # lunes 9:00 a. m. Colombia: revisa que el token siga viendo las dos cuentas
+    - cron: "37 12 * * 1"    # lunes 7:37 a. m. Colombia: métricas de la semana al repo privado de Excluva
   workflow_dispatch:
     inputs:
       modo:
         description: "Qué hacer"
         type: choice
         default: publicar
-        options: [publicar, revisar, cuentas]
+        options: [publicar, revisar, cuentas, metricas]
 
 permissions:
   contents: write
@@ -23,6 +24,8 @@ jobs:
   publicar:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      HAY_REPO_PRIVADO: ${{ secrets.EXCLUVA_REPO_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -31,13 +34,28 @@ jobs:
         run: |
           if [ "${{ github.event.schedule }}" = "0 14 * * 1" ]; then
             echo "arg=--cuentas" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.schedule }}" = "37 12 * * 1" ]; then
+            echo "arg=--metricas" >> "$GITHUB_OUTPUT"
           else
             case "${{ inputs.modo }}" in
               revisar) echo "arg=--revisar" >> "$GITHUB_OUTPUT" ;;
               cuentas) echo "arg=--cuentas" >> "$GITHUB_OUTPUT" ;;
+              metricas) echo "arg=--metricas" >> "$GITHUB_OUTPUT" ;;
               *)       echo "arg=" >> "$GITHUB_OUTPUT" ;;
             esac
           fi
+
+      # Las métricas van al repo PRIVADO de Excluva, nunca a este (es público).
+      # Solo se baja la carpeta contenido/metricas.
+      - name: Traer el repo privado de Excluva (solo para métricas)
+        if: steps.modo.outputs.arg == '--metricas' && env.HAY_REPO_PRIVADO == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: AlejandroArdilaExc/Excluva
+          token: ${{ secrets.EXCLUVA_REPO_TOKEN }}
+          path: excluva-privado
+          sparse-checkout: contenido/metricas
+          persist-credentials: true
 
       - name: Correr el publicador
         env:
@@ -45,4 +63,5 @@ jobs:
           IG_TOKEN_EXCLUVAFORMAT: ${{ secrets.IG_TOKEN_EXCLUVAFORMAT }}
           META_NEGOCIO_ID_ALEJANDROARDILAAR: ${{ secrets.META_NEGOCIO_ID_ALEJANDROARDILAAR }}
           META_NEGOCIO_ID_EXCLUVAFORMAT: ${{ secrets.META_NEGOCIO_ID_EXCLUVAFORMAT }}
+          METRICAS_DIR: excluva-privado/contenido/metricas
         run: python3 publicar.py ${{ steps.modo.outputs.arg }}

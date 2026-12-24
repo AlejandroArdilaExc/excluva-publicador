@@ -23,8 +23,20 @@ git add -A && git commit -m "Cola: …" && git push
 
 - `--tipo carrusel` es el tipo por defecto. Los otros son `imagen`, `reel` e `historia`.
 - En un reel, `--portada-seg 2` elige el fotograma del segundo 2 como portada.
+- `--angulo "08 Q5"` guarda el ángulo del banco; las métricas lo usan para agrupar.
 - La hora va en hora de Colombia.
 - Para cambiar la fecha o el caption, se edita `post.json` y se hace push. Para cancelar un post, se borra su carpeta y se hace push.
+
+## Métricas (cada lunes a las 7:37)
+
+Cada lunes el publicador le pide a Instagram los números de los últimos 50 posts de cada cuenta: alcance, vistas, guardados, compartidos, comentarios y likes. Entran todos los posts, también los que se subieron a mano.
+
+- Lo escribe en el repo **privado** de Excluva, en `contenido/metricas/`: un `resumen.md` para leer y un `.json` por cuenta. **Nunca en este repo**, porque es público, y en el registro de GitHub solo sale cuántos posts se midieron.
+- El resumen trae tres tablas: por formato, por ángulo y post por post.
+- Cada post se compara con la mediana de alcance de su misma cuenta (el alcance típico; un viral no la mueve). Con 1,5× o más, "se salió"; con 0,5× o menos, "flojo". Los posts de menos de 2 días no cuentan.
+- `/domingo` lee ese resumen para decidir qué repetir.
+- Para correrlo a mano: **Actions** → **Run workflow** → modo `metricas`.
+- En la Mac, antes de hacer push en Excluva, `git pull`: el publicador sube ahí un commit cada lunes.
 
 ## Lo que no se puede por la API
 
@@ -56,7 +68,8 @@ En business.facebook.com → **Configuración** (del portafolio de esa marca):
 2. Con el usuario elegido → **Asignar activos**:
    - **Apps** → la app de ese portafolio → control total.
    - **Cuentas de Instagram** → la cuenta de la marca → control total.
-3. **Generar token** → la app → caducidad **Nunca** → permisos `instagram_basic`, `instagram_content_publish`, `business_management`, `pages_show_list` y `pages_read_engagement` → **Generar**. Copia el token.
+3. **Generar token** → la app → caducidad **Nunca** → permisos `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `business_management`, `pages_show_list` y `pages_read_engagement` → **Generar**. Copia el token.
+   - `instagram_manage_insights` es para las métricas. Si un token se generó sin ese permiso, se genera uno nuevo con el permiso marcado y se vuelve a guardar en GitHub (paso 4).
 
 ### 4. El token en GitHub
 En la Terminal, con el secreto de esa cuenta (pega el token cuando lo pida; no se ve mientras lo pegas):
@@ -68,7 +81,18 @@ gh secret set IG_TOKEN_EXCLUVAFORMAT -R AlejandroArdilaExc/excluva-publicador
 
 El token no se pega en ningún chat. El número de cada portafolio (`META_NEGOCIO_ID_…`) no es secreto: sale en la URL como `business_id=` y lo puede poner Claude.
 
-### 5. Probar
-En el repo → **Actions** → **Publicar en Instagram** → **Run workflow** → modo `cuentas`. Debe mostrar las dos cuentas y su cupo de publicaciones. Cada lunes se corre solo: si un token deja de ver su cuenta, llega un correo.
+### 5. La llave del repo privado (para las métricas)
+Una sola vez, para las dos cuentas. En github.com → foto de perfil → **Settings** → **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**:
+- Nombre: `publicador-metricas`. Vencimiento: el más largo que deje (anótalo en el calendario para renovarlo).
+- **Repository access** → **Only select repositories** → `AlejandroArdilaExc/Excluva`.
+- **Permissions** → **Contents** → **Read and write**. Nada más.
+- **Generate token**, cópialo y guárdalo:
+
+```bash
+gh secret set EXCLUVA_REPO_TOKEN -R AlejandroArdilaExc/excluva-publicador
+```
+
+### 6. Probar
+En el repo → **Actions** → **Publicar en Instagram** → **Run workflow** → modo `cuentas`. Debe mostrar las dos cuentas, su cupo de publicaciones y si el token puede leer estadísticas. Cada lunes se corre solo: si un token deja de ver su cuenta, llega un correo.
 
 Si un token no encuentra su cuenta, se puede fijar el ID con un secreto `IG_ID_ALEJANDROARDILAAR` o `IG_ID_EXCLUVAFORMAT`.
