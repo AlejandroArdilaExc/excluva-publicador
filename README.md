@@ -1,13 +1,14 @@
 # Publicador de Excluva
 
-Publica solo en Instagram los carruseles, reels e historias de **@alejandroardilaar** y **@excluvaformat**, a la hora que diga el calendario de contenido.
+Publica los carruseles, imágenes, reels e historias de **@alejandroardilaar** y **@excluvaformat** en Instagram y, a la vez, en la **fanpage de Facebook** de cada marca, a la hora que diga el calendario de contenido.
 
 ## Cómo funciona
 
 1. Cada post es una carpeta dentro de `cola/`, con sus imágenes en JPG (o el video) y un `post.json` que dice la cuenta, el tipo, la fecha y el caption.
 2. **cron-job.org** dispara el publicador todos los días a las **12:28** y a las **17:58** (hora Colombia). `publicar.py` ve que hay un post en los próximos 10 minutos, **espera hasta su hora exacta** y lo publica con la API oficial de Instagram. De respaldo, GitHub tiene su horario de "cada 15 minutos", que en la práctica corre cada 3 a 7 horas (por eso no basta solo).
-3. Al publicarlo, la carpeta pasa a `publicados/`. Solo queda el `post.json` con el link del post; las imágenes se borran porque ya están en Instagram.
-4. Si algo falla, GitHub manda un correo con el error.
+3. Justo después de Instagram, sube lo mismo a la fanpage de esa marca: el carrusel como álbum de fotos, la imagen como foto, el reel como reel de Facebook y la historia como historia de la página, con el mismo caption. Si Facebook falla, Instagram ya salió igual y llega un correo con el error de Facebook. Si el token todavía no ve la fanpage, sale solo en Instagram sin error. Un post con `"facebook": false` en su `post.json` sale solo en Instagram.
+4. Al publicarlo, la carpeta pasa a `publicados/`. Solo queda el `post.json` con el link del post; las imágenes se borran porque ya están en Instagram.
+5. Si algo falla, GitHub manda un correo con el error.
 
 Claude arma los posts con `preparar.py` y los sube a este repo. Alejo no tiene que hacer nada en el día a día.
 
@@ -76,7 +77,9 @@ En business.facebook.com → **Configuración** (del portafolio de esa marca):
 2. Con el usuario elegido → **Asignar activos**:
    - **Apps** → la app de ese portafolio → control total.
    - **Cuentas de Instagram** → la cuenta de la marca → control total.
-3. **Generar token** → la app → caducidad **Nunca** → permisos `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `business_management`, `pages_show_list` y `pages_read_engagement` → **Generar**. Copia el token.
+   - **Páginas** → la fanpage de la marca → **Crear contenido** (o control total). Es para publicar también en Facebook.
+3. **Generar token** → la app → caducidad **Nunca** → permisos `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `business_management`, `pages_show_list`, `pages_read_engagement` y `pages_manage_posts` → **Generar**. Copia el token.
+   - `pages_manage_posts` es para Facebook. Un token generado antes sin ese permiso sigue publicando en Instagram, pero no en la fanpage: se genera uno nuevo con el permiso y se vuelve a guardar en GitHub (paso 4).
    - `instagram_manage_insights` es para las métricas. Si un token se generó sin ese permiso, se genera uno nuevo con el permiso marcado y se vuelve a guardar en GitHub (paso 4).
 
 ### 4. El token en GitHub
@@ -101,6 +104,6 @@ gh secret set EXCLUVA_REPO_TOKEN -R AlejandroArdilaExc/excluva-publicador
 ```
 
 ### 6. Probar
-En el repo → **Actions** → **Publicar en Instagram** → **Run workflow** → modo `cuentas`. Debe mostrar las dos cuentas, su cupo de publicaciones y si el token puede leer estadísticas. Cada lunes se corre solo: si un token deja de ver su cuenta, llega un correo.
+En el repo → **Actions** → **Publicar en Instagram y Facebook** → **Run workflow** → modo `cuentas`. Debe mostrar las dos cuentas, su cupo de publicaciones, si el token puede leer estadísticas y si ve la fanpage de Facebook ("lista para publicar"). Cada lunes se corre solo: si un token deja de ver su cuenta, llega un correo.
 
-Si un token no encuentra su cuenta, se puede fijar el ID con un secreto `IG_ID_ALEJANDROARDILAAR` o `IG_ID_EXCLUVAFORMAT`.
+Si un token no encuentra su cuenta, se puede fijar el ID con un secreto `IG_ID_ALEJANDROARDILAAR` o `IG_ID_EXCLUVAFORMAT`. Igual con la fanpage: `FB_PAGE_ID_ALEJANDROARDILAAR` o `FB_PAGE_ID_EXCLUVAFORMAT` (el ID sale en la página → Información → Transparencia de la página).

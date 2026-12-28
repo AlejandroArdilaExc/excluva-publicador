@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publicador de Excluva: publica en Instagram lo que ya está vencido en cola/.
+"""Publicador de Excluva: publica en Instagram (y en la fanpage de Facebook de cada marca) lo que ya está vencido en cola/.
 
 Lo dispara cron-job.org a las 12:28 y a las 17:58 hora Colombia (espera la hora exacta), y de respaldo
 el horario de GitHub Actions cada 15 minutos (que en la práctica se atrasa horas). Solo usa la librería estándar.
@@ -8,6 +8,11 @@ Cada cuenta de Instagram vive en su propio portafolio comercial de Meta y tiene 
 de usuario del sistema (no vence):
   IG_TOKEN_ALEJANDROARDILAAR + META_NEGOCIO_ID_ALEJANDROARDILAAR
   IG_TOKEN_EXCLUVAFORMAT     + META_NEGOCIO_ID_EXCLUVAFORMAT
+
+Facebook: el mismo token publica en la fanpage conectada a cada Instagram, si el usuario del sistema
+tiene la página asignada y los permisos pages_manage_posts y pages_read_engagement. Si el token no ve
+la página, Facebook se omite sin error. FB_PAGE_ID_<CUENTA> fija la página a mano (opcional).
+Un post con "facebook": false en su post.json sale solo en Instagram.
 
 Modos:
   python3 publicar.py              publica lo vencido
@@ -219,7 +224,118 @@ def publicar_post(carpeta, post, token):
     return media_id, enlace
 
 
-def archivar(carpeta, post, media_id, enlace):
+# ---------- Facebook (fanpage de cada marca) ----------
+
+_PAGINAS = {}
+
+
+def pagina_de(cuenta, uid, tok, detalle=None):
+    """Encuentra la fanpage conectada a la cuenta de Instagram. Devuelve (id, token de página, nombre) o None."""
+    if cuenta in _PAGINAS:
+        return _PAGINAS[cuenta]
+    fija = os.environ.get(f"FB_PAGE_ID_{cuenta.upper()}", "").strip()
+    encontrada = None
+    try:
+        filas = llamar("GET", "me/accounts", tok, {"fields": "id,name,access_token,instagram_business_account{id}",
+                                                    "limit": "100"}).get("data", [])
+    except ErrorPublicador as e:
+        filas = []
+        if detalle is not None:
+            detalle.append(f"me/accounts: no respondió ({str(e)[:160]})")
+    for f in filas:
+        ig = (f.get("instagram_business_account") or {}).get("id")
+        if f.get("id") == fija or (not fija and ig == uid):
+            encontrada = (f["id"], f.get("access_token"), f.get("name", ""))
+            break
+    if not encontrada:
+        negocio = os.environ.get(f"META_NEGOCIO_ID_{cuenta.upper()}", "").strip()
+        for borde in ("owned_pages", "client_pages") if negocio else ():
+            try:
+                filas = llamar("GET", f"{negocio}/{borde}", tok, {"fields": "id,name,instagram_business_account{id}",
+                                                                  "limit": "100"}).get("data", [])
+            except ErrorPublicador as e:
+                if detalle is not None:
+                    detalle.append(f"{borde}: no respondió ({str(e)[:160]})")
+                continue
+            for f in filas:
+                ig = (f.get("instagram_business_account") or {}).get("id")
+                if f.get("id") == fija or (not fija and ig == uid):
+                    encontrada = (f["id"], None, f.get("name", ""))
+                    break
+            if encontrada:
+                break
+    if encontrada and not encontrada[1]:
+        try:
+            ptok = llamar("GET", encontrada[0], tok, {"fields": "access_token"}).get("access_token")
+        except ErrorPublicador:
+            ptok = None
+        encontrada = (encontrada[0], ptok or tok, encontrada[2])
+    _PAGINAS[cuenta] = encontrada
+    return encontrada
+
+
+def enlace_fb(objeto, ptok):
+    try:
+        return llamar("GET", objeto, ptok, {"fields": "permalink_url"}).get("permalink_url")
+    except ErrorPublicador:
+        return None
+
+
+def video_fb(pid, ptok, borde, archivo, final):
+    """Sube un video a la página (reel o historia) por subida directa y lo publica."""
+    inicio = llamar("POST", f"{pid}/{borde}", ptok, {"upload_phase": "start"})
+    subir_video(None, inicio["upload_url"], ptok, archivo)
+    llamar("POST", f"{pid}/{borde}", ptok, {"upload_phase": "finish", "video_id": inicio["video_id"], **final})
+    return inicio["video_id"]
+
+
+def publicar_en_facebook(carpeta, post, pid, ptok):
+    """Publica el mismo post en la fanpage. Devuelve (id, enlace)."""
+    tipo, archivos, caption = post["tipo"], post["archivos"], post.get("caption", "")
+    if tipo == "carrusel":
+        if any((carpeta / a).suffix.lower() in VIDEO for a in archivos):
+            raise ErrorPublicador("un carrusel con video no se puede armar como álbum en Facebook")
+        fotos = [llamar("POST", f"{pid}/photos", ptok, {"url": url_publica(carpeta, a), "published": "false"})["id"]
+                 for a in archivos]
+        datos = {"message": caption}
+        for i, f in enumerate(fotos):
+            datos[f"attached_media[{i}]"] = json.dumps({"media_fbid": f})
+        fid = llamar("POST", f"{pid}/feed", ptok, datos)["id"]
+        return fid, enlace_fb(fid, ptok)
+    if tipo == "imagen":
+        r = llamar("POST", f"{pid}/photos", ptok, {"url": url_publica(carpeta, archivos[0]), "message": caption})
+        fid = r.get("post_id") or r["id"]
+        return fid, enlace_fb(fid, ptok)
+    if tipo == "reel":
+        vid = video_fb(pid, ptok, "video_reels", carpeta / archivos[0],
+                       {"video_state": "PUBLISHED", "description": caption})
+        return vid, f"https://www.facebook.com/reel/{vid}"
+    ruta = carpeta / archivos[0]  # historia
+    if ruta.suffix.lower() in VIDEO:
+        return video_fb(pid, ptok, "video_stories", ruta, {}), None
+    foto = llamar("POST", f"{pid}/photos", ptok, {"url": url_publica(carpeta, archivos[0]), "published": "false"})["id"]
+    r = llamar("POST", f"{pid}/photo_stories", ptok, {"photo_id": foto})
+    return r.get("post_id") or foto, None
+
+
+def facebook_de(carpeta, post, tok):
+    """Intenta publicar en Facebook. Devuelve un dict para post.json, o None si no aplica."""
+    if post.get("facebook") is False:
+        return None
+    uid = id_de_cuenta(post["cuenta"], tok)
+    pagina = pagina_de(post["cuenta"], uid, tok)
+    if not pagina:
+        print(f"AVISO {carpeta.name}: el token no ve la fanpage de @{post['cuenta']}; sale solo en Instagram.")
+        return None
+    pid, ptok, nombre = pagina
+    try:
+        fid, enlace = publicar_en_facebook(carpeta, post, pid, ptok)
+        return {"pagina": nombre, "id": fid, "enlace": enlace}
+    except ErrorPublicador as e:
+        return {"pagina": nombre, "error": str(e)[:500]}
+
+
+def archivar(carpeta, post, media_id, enlace, facebook=None):
     """Mueve el post a publicados/ y borra las imágenes y videos (ya están en Instagram)."""
     datos = {k: v for k, v in post.items() if not k.startswith("_")}
     datos["publicado"] = {
@@ -227,6 +343,8 @@ def archivar(carpeta, post, media_id, enlace):
         "media_id": media_id,
         "enlace": enlace,
     }
+    if facebook:
+        datos["publicado"]["facebook"] = facebook
     PUBLICADOS.mkdir(exist_ok=True)
     destino = PUBLICADOS / carpeta.name
     if destino.exists():
@@ -338,13 +456,25 @@ def publicar_vencidos():
         if not os.environ.get(secreto_token(post["cuenta"]), "").strip():
             print(f"AVISO {carpeta.name}: falta el secreto {secreto_token(post['cuenta'])}; no se publica todavía.")
             continue
+        tok = token_de(post["cuenta"])
         try:
-            media_id, enlace = publicar_post(carpeta, post, token_de(post["cuenta"]))
+            media_id, enlace = publicar_post(carpeta, post, tok)
         except ErrorPublicador as e:
             errores.append(f"{carpeta.name}: {e}")
             continue
-        archivar(carpeta, post, media_id, enlace)
+        # Facebook va después de Instagram y antes de archivar (las imágenes se borran al archivar).
+        # Si falla, Instagram ya salió igual: solo se avisa por correo.
+        # Cualquier error de Facebook se atrapa: si se escapara, el post no se archivaría y saldría dos veces en Instagram.
+        try:
+            facebook = facebook_de(carpeta, post, tok)
+        except Exception as e:  # noqa: BLE001
+            facebook = {"error": f"{type(e).__name__}: {str(e)[:480]}"}
+        archivar(carpeta, post, media_id, enlace, facebook)
         print(f"PUBLICADO {carpeta.name} → {enlace or media_id}")
+        if facebook and facebook.get("error"):
+            errores.append(f"{carpeta.name}: salió en Instagram, pero Facebook falló: {facebook['error']}")
+        elif facebook:
+            print(f"    Facebook ({facebook['pagina']}) → {facebook.get('enlace') or facebook['id']}")
         guardar_en_git(f"Publicado en @{post['cuenta']}: {carpeta.name}")
     return errores
 
@@ -380,6 +510,22 @@ def permiso_de_estadisticas(uid, tok):
         return f"no se pudo probar ({str(e)[:120]})"
 
 
+def estado_facebook(cuenta, uid, tok):
+    detalle = []
+    pagina = pagina_de(cuenta, uid, tok, detalle)
+    if not pagina:
+        return ("NO ve la fanpage: asígnala al usuario del sistema y genera el token con pages_manage_posts "
+                "y pages_read_engagement (ver README)" + (f" · {'; '.join(detalle)}" if detalle else ""))
+    try:
+        permisos = {p["permission"] for p in llamar("GET", "me/permissions", tok).get("data", [])
+                    if p.get("status") == "granted"}
+    except ErrorPublicador:
+        permisos = set()
+    faltan = [p for p in ("pages_manage_posts", "pages_read_engagement") if permisos and p not in permisos]
+    estado = "lista para publicar" if not faltan else f"faltan permisos: {', '.join(faltan)}"
+    return f"{pagina[2]} (id {pagina[0]}) · {estado}"
+
+
 def cuentas():
     errores = []
     for cuenta in CUENTAS:
@@ -392,6 +538,7 @@ def cuentas():
             total = datos.get("config", {}).get("quota_total", "?")
             print(f"OK  @{cuenta} (id {uid}) · publicaciones en las últimas 24 h: {datos.get('quota_usage', '?')} de {total}")
             print(f"    estadísticas (para --metricas): {permiso_de_estadisticas(uid, tok)}")
+            print(f"    Facebook: {estado_facebook(cuenta, uid, tok)}")
         except ErrorPublicador as e:
             for d in detalle:
                 print(f"    {d}")
