@@ -476,6 +476,19 @@ def publicar_vencidos():
             print(f"AVISO {carpeta.name}: falta el secreto {secreto_token(post['cuenta'])}; no se publica todavía.")
             continue
         tok = token_de(post["cuenta"])
+        if post.get("solo") == "facebook":
+            # Post que ya salió en Instagram y falta en la fanpage: va solo a Facebook.
+            try:
+                facebook = facebook_de(carpeta, post, tok)
+            except Exception as e:  # noqa: BLE001
+                facebook = {"error": f"{type(e).__name__}: {str(e)[:480]}"}
+            archivar(carpeta, post, None, None, facebook or {"error": "el token no ve la fanpage"})
+            guardar_en_git(f"Publicado solo en Facebook: {carpeta.name}")
+            if not facebook or facebook.get("error"):
+                errores.append(f"{carpeta.name}: no salió en Facebook: {(facebook or {}).get('error', 'el token no ve la fanpage')}")
+            else:
+                print(f"PUBLICADO en Facebook {carpeta.name} → {facebook.get('enlace') or facebook['id']}")
+            continue
         try:
             media_id, enlace = publicar_post(carpeta, post, tok)
         except ErrorPublicador as e:
