@@ -5,7 +5,7 @@ Publica solo en Instagram los carruseles, reels e historias de **@alejandroardil
 ## Cómo funciona
 
 1. Cada post es una carpeta dentro de `cola/`, con sus imágenes en JPG (o el video) y un `post.json` que dice la cuenta, el tipo, la fecha y el caption.
-2. Cada 15 minutos GitHub corre `publicar.py`. Si a un post ya le llegó la hora, lo publica con la API oficial de Instagram.
+2. **cron-job.org** dispara el publicador todos los días a las **12:28** y a las **17:58** (hora Colombia). `publicar.py` ve que hay un post en los próximos 10 minutos, **espera hasta su hora exacta** y lo publica con la API oficial de Instagram. De respaldo, GitHub tiene su horario de "cada 15 minutos", que en la práctica corre cada 3 a 7 horas (por eso no basta solo).
 3. Al publicarlo, la carpeta pasa a `publicados/`. Solo queda el `post.json` con el link del post; las imágenes se borran porque ya están en Instagram.
 4. Si algo falla, GitHub manda un correo con el error.
 
@@ -26,6 +26,14 @@ git add -A && git commit -m "Cola: …" && git push
 - `--angulo "08 Q5"` guarda el ángulo del banco; las métricas lo usan para agrupar.
 - La hora va en hora de Colombia.
 - Para cambiar la fecha o el caption, se edita `post.json` y se hace push. Para cancelar un post, se borra su carpeta y se hace push.
+
+## Disparador puntual (cron-job.org)
+
+El horario automático de GitHub se atrasa horas, así que la hora la pone cron-job.org (gratis):
+- Dos tareas, **12:28** y **17:58** hora Colombia, que hacen `POST https://api.github.com/repos/AlejandroArdilaExc/excluva-publicador/actions/workflows/publicar.yml/dispatches` con el cuerpo `{"ref":"main","inputs":{"modo":"publicar"}}`.
+- Usan un token *fine-grained* de GitHub con acceso **solo a este repo** y **solo Actions: Read and write**. No lee secretos ni puede cambiar archivos. **Vence el 27 dic 2027**: antes de esa fecha se crea otro y se pega en las dos tareas.
+- Si se filtra: GitHub → Settings → Developer settings → Fine-grained tokens → borrarlo, y crear otro.
+- Si se cambia la hora de publicar (otra que no sea 12:30 o 18:00), hay que agregar una tarea en cron-job.org 2 minutos antes.
 
 ## Métricas (cada lunes a las 7:37)
 

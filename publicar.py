@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Publicador de Excluva: publica en Instagram lo que ya está vencido en cola/.
 
-Lo corre GitHub Actions cada 15 minutos. Solo usa la librería estándar.
+Lo dispara cron-job.org a las 12:28 y a las 17:58 hora Colombia (espera la hora exacta), y de respaldo
+el horario de GitHub Actions cada 15 minutos (que en la práctica se atrasa horas). Solo usa la librería estándar.
 
 Cada cuenta de Instagram vive en su propio portafolio comercial de Meta y tiene su token
 de usuario del sistema (no vence):
@@ -43,6 +44,7 @@ TIPOS = {"carrusel", "imagen", "reel", "historia"}
 IMAGEN = {".jpg", ".jpeg"}
 VIDEO = {".mp4", ".mov"}
 MAX_ATRASO = datetime.timedelta(hours=12)  # más tarde que esto, no se publica: se avisa
+ESPERA_MAX = datetime.timedelta(minutes=10)  # si un post sale en menos de esto, se espera su hora exacta
 
 
 class ErrorPublicador(Exception):
@@ -292,7 +294,30 @@ def id_de_cuenta(cuenta, tok, detalle=None):
                           "sistema de su portafolio comercial.")
 
 
+def esperar_hora_exacta():
+    """Si un post sale en los próximos ESPERA_MAX, espera hasta su hora para publicarlo en punto.
+
+    cron-job.org dispara el publicador un par de minutos antes de cada horario (12:28 y 17:58
+    hora Colombia), porque el horario automático de GitHub se atrasa horas."""
+    ahora = datetime.datetime.now(datetime.timezone.utc)
+    proximas = []
+    for carpeta in posts_en_cola():
+        try:
+            fecha = leer_post(carpeta)["_fecha"]
+        except ErrorPublicador:
+            continue
+        if ahora < fecha <= ahora + ESPERA_MAX:
+            proximas.append(fecha)
+    if proximas:
+        hasta = max(proximas)
+        segundos = (hasta - ahora).total_seconds() + 5
+        print(f"Espero {segundos:.0f} s para publicar a la hora exacta "
+              f"({hasta.astimezone(COLOMBIA):%H:%M} hora Colombia).", flush=True)
+        time.sleep(segundos)
+
+
 def publicar_vencidos():
+    esperar_hora_exacta()
     ahora = datetime.datetime.now(datetime.timezone.utc)
     errores = []
     for carpeta in posts_en_cola():
