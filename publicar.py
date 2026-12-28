@@ -173,8 +173,14 @@ def contenedor_imagen(uid, token, url, extra):
 
 def contenedor_video(uid, token, archivo, extra):
     r = llamar("POST", f"{uid}/media", token, {"upload_type": "resumable", **extra})
-    subir_video(r["id"], r["uri"], token, archivo)
-    return r["id"]
+    try:
+        subir_video(r["id"], r["uri"], token, archivo)
+        return r["id"]
+    except ErrorPublicador as e:
+        # Plan B: un contenedor nuevo con el link público del video. El primero nunca se publica.
+        print(f"AVISO {archivo.parent.name}: {e}. Pruebo con el link público.", flush=True)
+        return llamar("POST", f"{uid}/media", token,
+                      {"video_url": url_publica(archivo.parent, archivo.name), **extra})["id"]
 
 
 def publicar_post(carpeta, post, token):
