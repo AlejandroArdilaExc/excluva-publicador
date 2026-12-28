@@ -1,0 +1,20 @@
+{
+  "cuenta": "alejandroardilaar",
+  "tipo": "reel",
+  "fecha": "2026-12-28T12:30:00-05:00",
+  "caption": "En 1962 Avis era la segunda en alquiler de carros, y lo puso en su anuncio: \"Por eso nos esforzamos más\".\n\nLo que más te objetan puede ser tu mejor ángulo.\n\nComenta “OBJECIÓN” y te mando la guía para volver tus objeciones ángulos.",
+  "archivos": [
+    "01.mp4"
+  ],
+  "angulo": "05 Rompe-objeciones",
+  "portada_ms": 0,
+  "publicado": {
+    "cuando": "2026-12-28T17:39:48+00:00",
+    "media_id": "18140006740682799",
+    "enlace": "https://www.instagram.com/reel/DhgDwmsCfTn/",
+    "facebook": {
+      "pagina": "Alejandro Ardila by Excluva ",
+      "error": "POST 1259779860562512/video_reels respondió 403: {\"error\":{\"message\":\"(#200) Subject does not have permission to post videos on this target, due to lack of pages_manage_posts permission.\",\"type\":\"OAuthException\",\"code\":200,\"fbtrace_id\":\"AwcDlCpGXLBTX7m69bUt5cf\"}}"
+    }
+  }
+}
