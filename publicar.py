@@ -324,6 +324,16 @@ def publicar_en_facebook(carpeta, post, pid, ptok):
     return r.get("post_id") or foto, None
 
 
+def permiso_de_publicar_en_paginas(tok):
+    """True si el token tiene pages_manage_posts (o si no se puede saber: entonces se intenta)."""
+    try:
+        permisos = {p["permission"] for p in llamar("GET", "me/permissions", tok).get("data", [])
+                    if p.get("status") == "granted"}
+    except ErrorPublicador:
+        return True
+    return not permisos or "pages_manage_posts" in permisos
+
+
 def facebook_de(carpeta, post, tok):
     """Intenta publicar en Facebook. Devuelve un dict para post.json, o None si no aplica."""
     if post.get("facebook") is False:
@@ -334,6 +344,9 @@ def facebook_de(carpeta, post, tok):
         print(f"AVISO {carpeta.name}: el token no ve la fanpage de @{post['cuenta']}; sale solo en Instagram.")
         return None
     pid, ptok, nombre = pagina
+    if not permiso_de_publicar_en_paginas(tok):
+        print(f"AVISO {carpeta.name}: al token de @{post['cuenta']} le falta pages_manage_posts; sale solo en Instagram.")
+        return None
     try:
         fid, enlace = publicar_en_facebook(carpeta, post, pid, ptok)
         return {"pagina": nombre, "id": fid, "enlace": enlace}
