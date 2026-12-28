@@ -1,0 +1,15 @@
+{
+  "cuenta": "excluvaformat",
+  "tipo": "carrusel",
+  "fecha": "2027-01-01T18:00:00-05:00",
+  "caption": "El primero de enero empieza todo el mundo.\n\nLa prueba llega el 12.\n\nSígueme si piensas llegar al doce.",
+  "archivos": [
+    "01.jpg",
+    "02.jpg",
+    "03.jpg",
+    "04.jpg",
+    "05.jpg",
+    "06.jpg",
+    "07.jpg"
+  ]
+}
