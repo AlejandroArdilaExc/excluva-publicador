@@ -6,5 +6,15 @@
   "archivos": [
     "01.mp4"
   ],
-  "portada_ms": 2000
+  "portada_ms": 2000,
+  "publicado": {
+    "cuando": "2026-12-29T17:31:22+00:00",
+    "media_id": "17923831863519944",
+    "enlace": "https://www.instagram.com/reel/DhinlDQhTOW/",
+    "facebook": {
+      "pagina": "Alejandro Ardila by Excluva ",
+      "id": "1031156769555780",
+      "enlace": "https://www.facebook.com/reel/1031156769555780"
+    }
+  }
 }
